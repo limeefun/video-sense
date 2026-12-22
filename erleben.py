@@ -394,6 +394,12 @@ def main():
     p.add_argument("--song", help='Song von Hand angeben, z. B. "RALLY FUNKED - VYNXCIUZ" (wenn die Plattform ihn nicht liefert)')
     a = p.parse_args()
 
+    from anker import analysiere, pruefe_werkzeuge
+    try:
+        pruefe_werkzeuge()
+    except FileNotFoundError as e:
+        sys.exit("Fehler: " + str(e))
+
     t0 = time.time()
     video, ordner = hole_video(a.quelle, Path(os.environ.get("VIDEO_SENSE_OUT") or PROJEKT / "ausgabe"))
     if a.ausgabe:
@@ -411,7 +417,6 @@ def main():
         except Exception:
             pass
 
-    from anker import analysiere
     print("Messe Schnitte, Bewegung, Farbe und Ton ...")
     anker = analysiere(str(video), str(ordner), sprache=not a.ohne_sprache, klang=not a.ohne_klang, musik=not a.ohne_musik)
     if anker is None:

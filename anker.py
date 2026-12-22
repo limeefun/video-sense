@@ -42,6 +42,17 @@ def _json_default(o):
     raise TypeError(str(type(o)))
 
 
+def pruefe_werkzeuge():
+    """Raise a clear error if required external media tools are missing."""
+    fehlend = [name for name in ("ffmpeg", "ffprobe") if shutil.which(name) is None]
+    if fehlend:
+        raise FileNotFoundError(
+            "Nicht gefunden: " + ", ".join(fehlend) + ". "
+            "Bitte FFmpeg installieren (install FFmpeg) und zum PATH hinzufuegen.\n"
+            "Windows: winget install Gyan.FFmpeg   macOS: brew install ffmpeg   "
+            "Linux: sudo apt install ffmpeg")
+
+
 def sonde(video):
     """ffprobe: fps, Dauer, Tonspur."""
     info = {"fps": None, "dauer": None, "hat_ton": False}
@@ -924,6 +935,7 @@ def main(argv):
         print("Aufruf: python anker.py <video> <ausgabeordner> [--ohne-sprache] [--ohne-klang] [--ohne-musik|--no-music]", file=sys.stderr)
         return 2
     try:
+        pruefe_werkzeuge()
         d = analysiere(args[0], args[1], sprache=sprache, klang="--ohne-klang" not in argv,
                       musik="--ohne-musik" not in argv and "--no-music" not in argv)
     except FileNotFoundError as e:
