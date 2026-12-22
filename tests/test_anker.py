@@ -5,6 +5,8 @@ import sys
 import json
 import wave
 import subprocess
+import tempfile
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -198,6 +200,43 @@ def pruefe_kamerafluss():
                set(arten) == {"zoom"} and np.all(np.sign(bew["zoom"]) == np.sign(rate)))
 
 
+def pruefe_werkzeuge(video):
+    for fehlend in ("ffmpeg", "ffprobe", "both"):
+        def which(name):
+            return None if fehlend in (name, "both") else name
+
+        with patch("shutil.which", side_effect=which):
+            try:
+                anker.pruefe_werkzeuge()
+            except FileNotFoundError as e:
+                namen = ("ffmpeg", "ffprobe") if fehlend == "both" else (fehlend,)
+                pruefe("Fehlende Werkzeuge: " + fehlend,
+                       str(e).startswith("Nicht gefunden: " + ", ".join(namen) + ".")
+                       and "install" in str(e))
+            else:
+                pruefe("Fehlende Werkzeuge: " + fehlend, False)
+    with patch("shutil.which", side_effect=lambda name: name):
+        anker.pruefe_werkzeuge()
+        pruefe("Werkzeuge vorhanden", True)
+
+    # Exercise both real CLI entry points with a valid video but an empty PATH.
+    for script, flags in (
+        ("anker.py", []),
+        ("erleben.py", ["--nur-anker", "--ohne-verborgen"]),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            aus = os.path.join(tmp, "bericht")
+            env = dict(os.environ, PATH=tmp, VIDEO_SENSE_OUT=os.path.join(tmp, "default"))
+            args = [sys.executable, os.path.join(PROJ, script), video]
+            args += [aus] if script == "anker.py" else ["--ausgabe", aus]
+            args += flags + ["--ohne-sprache", "--ohne-klang", "--ohne-musik"]
+            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=120)
+            pruefe(script + ": kein Bericht ohne ffmpeg/ffprobe",
+                   result.returncode != 0 and "ffmpeg" in result.stderr
+                   and "ffprobe" in result.stderr and not os.path.exists(aus)
+                   and not os.path.exists(env["VIDEO_SENSE_OUT"]), result.stderr.strip())
+
+
 def main():
     os.makedirs(AUS, exist_ok=True)
     pruefe_kamerafluss()
@@ -205,6 +244,7 @@ def main():
     ohne = os.path.join(AUS, "synth_ohne_ton.mp4")
     schreibe_video(mit, True)
     schreibe_video(ohne, False)
+    pruefe_werkzeuge(mit)
 
     out1 = os.path.join(AUS, "synth_mit_ton")
     d = anker.analysiere(mit, out1, sprache=False, klang=False)
